@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir, readdir, copyFile, rm } from 'node:fs/promi
 import { existsSync } from 'node:fs';
 import { join, relative, dirname, extname, basename } from 'node:path';
 import { marked } from 'marked';
+import { isSample, urlPathFor } from './scripts/markdown-paths.mjs';
 
 const SRC = '.';
 const OUT = '_build';
@@ -55,7 +56,6 @@ async function* walk(dir) {
   }
 }
 
-const isSample = srcPath => srcPath.startsWith('examples/') && basename(srcPath) !== 'README.md';
 const DEFAULT_DESCRIPTION = 'Export Claude and ChatGPT chats to PDF, Markdown, HTML, JSON or TXT, and whole projects to ZIP. Single chats are free; full-history and project ZIP export are Pro.';
 const FAQ_DESCRIPTION = 'Find answers about exporting Claude and ChatGPT chats, Projects, Cowork tasks, artifacts, privacy, and choosing PDF, HTML or Markdown.';
 
@@ -249,22 +249,6 @@ function rewriteLinks(md, fromPath) {
   });
 }
 
-// Compute the URL path a source file maps to in the built site.
-// Examples:
-//   index.md                              -> /
-//   docs/privacy.md                       -> /docs/privacy/
-//   spec/zip-bundle-structure.md          -> /spec/zip-bundle-structure/
-//   integrations/obsidian/README.md       -> /integrations/obsidian/
-//   examples/README.md                    -> /examples/
-function urlPathFor(srcPath) {
-  if (srcPath === 'index.md') return '/';
-  if (basename(srcPath) === 'README.md') {
-    const dir = dirname(srcPath);
-    return dir === '.' ? '/' : '/' + dir + '/';
-  }
-  return '/' + srcPath.replace(/\.md$/, '/');
-}
-
 // Extract a "short answer" — the first paragraph after the H1 — from an FAQ
 // markdown file, with markdown formatting flattened to plain prose. Used as
 // the `acceptedAnswer.text` in the FAQPage JSON-LD.
@@ -439,6 +423,19 @@ async function writeSitemap(srcPaths) {
   await writeFile(join(OUT, 'sitemap.xml'), xml);
 }
 
+async function writeHeaders(srcPaths) {
+  if (srcPaths.length > 100) {
+    throw new Error(`_headers needs ${srcPaths.length} rules; Cloudflare allows at most 100`);
+  }
+  const lines = ['# Raw Markdown stays public for LLMs. Canonicals identify duplicate content for crawlers.'];
+  for (const path of [...srcPaths].sort()) {
+    lines.push('/' + path, isSample(path)
+      ? '  X-Robots-Tag: noindex'
+      : `  Link: <${BASE_URL}${urlPathFor(path)}>; rel="canonical"`);
+  }
+  await writeFile(join(OUT, '_headers'), lines.join('\n') + '\n');
+}
+
 // Expand legacy wildcard rules to known pages so every target is a final
 // canonical page, including requests without a slash or with index.html.
 async function writeRedirects(srcPaths) {
@@ -473,6 +470,7 @@ async function copyAsIs(srcPath) {
 }
 
 async function build() {
+  if (existsSync('_headers')) throw new Error('Root _headers conflicts with the generated _build/_headers');
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
 
@@ -497,6 +495,7 @@ async function build() {
 
   await writeSitemap(builtPaths);
   await writeRedirects(builtPaths);
+  await writeHeaders(builtPaths);
   // Resolve links in each document's source context before concatenation.
   const fullDocs = await Promise.all(builtPaths.sort().map(async path =>
     `==============================================================\nFILE: ${path}\n==============================================================\n\n${rewriteLinks(stripFrontMatter(await readFile(path, 'utf8')), path)}`));
