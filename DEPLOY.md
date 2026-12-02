@@ -42,7 +42,10 @@ Enter these in the Pages setup wizard:
 
 The `npm run build` script runs `node build.js`, which renders every `.md` to a
 themed HTML page under `_build/` while also keeping the raw `.md` accessible
-for LLM crawlers. See [`build.js`](build.js) for the source.
+for LLM crawlers. [`build.js`](build.js) generates `_build/_headers` so raw Markdown
+responses carry `Link: <HTML URL>; rel="canonical"`, identifying the HTML page
+as the preferred version for search engines. Markdown samples carry
+`X-Robots-Tag: noindex` to match their HTML pages.
 
 Click **Save and Deploy**. The first build runs (~45 seconds) and deploys to
 `https://ai-chat-archive-docs.pages.dev`.

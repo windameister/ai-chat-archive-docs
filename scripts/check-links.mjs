@@ -2,6 +2,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { marked } from 'marked';
+import { isSample, urlPathFor } from './markdown-paths.mjs';
 
 const ROOT = resolve('_build');
 const ORIGIN = 'https://docs.aichatarchive.app';
@@ -27,7 +28,7 @@ for (const [path, file] of files) {
   if (canonicals.length !== 1 || canonicals[0].href !== ORIGIN + canonicalPath) {
     errors.push(`${path}: canonical must be exactly ${ORIGIN}${canonicalPath}`);
   }
-  pages.set(canonicalPath, { html, tags, ids: new Set(tags.flatMap(a => [a.id, a.name].filter(Boolean))), noindex: tags.some(a => a.name === 'robots' && /\bnoindex\b/.test(a.content)) });
+  pages.set(canonicalPath, { html, tags, ids: new Set(tags.flatMap(a => [a.id, a.name].filter(Boolean))), noindex: tags.some(a => a.name?.toLowerCase() === 'robots' && /\bnoindex\b/i.test(a.content)) });
 }
 
 let linkCount = 0;
@@ -78,6 +79,37 @@ for (const match of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
 for (const [path, page] of pages) {
   if (!page.noindex && !listed.has(path)) errors.push(`sitemap: missing indexed page ${path}`);
 }
+const headerRules = new Map();
+let headerCount = 0;
+let currentRule;
+for (const line of (await readFile(join(ROOT, '_headers'), 'utf8')).split('\n')) {
+  if (line.length > 2000) errors.push('_headers: line exceeds 2000 characters');
+  if (!line.trim() || line.trimStart().startsWith('#')) continue;
+  if (/^\s/.test(line)) {
+    if (currentRule) currentRule.push(line.trim());
+    else errors.push(`_headers: header without a path: ${line.trim()}`);
+    continue;
+  }
+  headerCount++;
+  if (!files.has(line) || !line.endsWith('.md')) errors.push(`_headers: expected a built Markdown file: ${line}`);
+  if (headerRules.has(line)) errors.push(`_headers: duplicate rule for ${line}`);
+  currentRule = [];
+  headerRules.set(line, currentRule);
+}
+if (headerCount > 100) errors.push(`_headers: ${headerCount} rules exceed the limit of 100`);
+for (const path of files.keys()) {
+  if (!path.endsWith('.md')) continue;
+  const srcPath = path.slice(1);
+  const target = urlPathFor(srcPath);
+  const page = pages.get(target);
+  const sample = isSample(srcPath);
+  const expected = sample ? 'X-Robots-Tag: noindex' : `Link: <${ORIGIN}${target}>; rel="canonical"`;
+  const rule = headerRules.get(path);
+  if (!rule || rule.length !== 1 || rule[0] !== expected) errors.push(`_headers: ${path} must have exactly one header: ${expected}`);
+  if (!page) errors.push(`_headers: ${path} has no built HTML page at ${target}`);
+  else if (page.noindex !== sample) errors.push(`_headers: ${target} must be ${sample ? 'noindex' : 'indexable'} for ${path}`);
+}
+
 const redirects = new Map();
 for (const line of (await readFile(join(ROOT, '_redirects'), 'utf8')).split('\n')) {
   if (!line.trim() || line.trim().startsWith('#')) continue;
@@ -111,4 +143,4 @@ for (const [path, page] of pages) {
 if (errors.length) {
   console.error(errors.map(e => `✗ ${e}`).join('\n'));
   process.exitCode = 1;
-} else console.log(`✓ Link check passed: ${pages.size} HTML pages, ${linkCount} internal links, ${listed.size} sitemap URLs, ${redirects.size} direct 301 redirects`);
+} else console.log(`✓ Link check passed: ${pages.size} HTML pages, ${linkCount} internal links, ${listed.size} sitemap URLs, ${redirects.size} direct 301 redirects, ${headerCount} Markdown header rules`);
