@@ -427,11 +427,13 @@ async function writeHeaders(srcPaths) {
   if (srcPaths.length > 100) {
     throw new Error(`_headers needs ${srcPaths.length} rules; Cloudflare allows at most 100`);
   }
-  const lines = ['# Raw Markdown stays public for LLMs. Canonicals identify duplicate content for crawlers.'];
+  const lines = ['# Keep raw Markdown public for crawlers and out of search results.'];
   for (const path of [...srcPaths].sort()) {
-    lines.push('/' + path, isSample(path)
-      ? '  X-Robots-Tag: noindex'
-      : `  Link: <${BASE_URL}${urlPathFor(path)}>; rel="canonical"`);
+    lines.push('/' + path);
+    if (!isSample(path)) {
+      lines.push(`  Link: <${BASE_URL}${urlPathFor(path)}>; rel="canonical"`);
+    }
+    lines.push('  X-Robots-Tag: noindex, follow');
   }
   await writeFile(join(OUT, '_headers'), lines.join('\n') + '\n');
 }
