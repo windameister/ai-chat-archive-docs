@@ -103,9 +103,12 @@ for (const path of files.keys()) {
   const target = urlPathFor(srcPath);
   const page = pages.get(target);
   const sample = isSample(srcPath);
-  const expected = sample ? 'X-Robots-Tag: noindex' : `Link: <${ORIGIN}${target}>; rel="canonical"`;
+  const expected = ['X-Robots-Tag: noindex, follow'];
+  if (!sample) expected.push(`Link: <${ORIGIN}${target}>; rel="canonical"`);
   const rule = headerRules.get(path);
-  if (!rule || rule.length !== 1 || rule[0] !== expected) errors.push(`_headers: ${path} must have exactly one header: ${expected}`);
+  if (!rule || rule.length !== expected.length || !expected.every(header => rule.includes(header))) {
+    errors.push(`_headers: ${path} must have exactly these headers: ${expected.join(' and ')}`);
+  }
   if (!page) errors.push(`_headers: ${path} has no built HTML page at ${target}`);
   else if (page.noindex !== sample) errors.push(`_headers: ${target} must be ${sample ? 'noindex' : 'indexable'} for ${path}`);
 }

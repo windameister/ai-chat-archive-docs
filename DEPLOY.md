@@ -42,10 +42,11 @@ Enter these in the Pages setup wizard:
 
 The `npm run build` script runs `node build.js`, which renders every `.md` to a
 themed HTML page under `_build/` while also keeping the raw `.md` accessible
-for LLM crawlers. [`build.js`](build.js) generates `_build/_headers` so raw Markdown
-responses carry `Link: <HTML URL>; rel="canonical"`, identifying the HTML page
-as the preferred version for search engines. Markdown samples carry
-`X-Robots-Tag: noindex` to match their HTML pages.
+for LLM crawlers. [`build.js`](build.js) generates one rule in `_build/_headers`
+per raw `.md` file and no rules for other assets. Each rule sets
+`X-Robots-Tag: noindex, follow` to keep raw copies out of search results.
+Non-sample files also carry `Link: <HTML URL>; rel="canonical"` pointing to
+the indexable HTML page. Sample HTML pages retain their `noindex,follow` meta tag.
 
 Click **Save and Deploy**. The first build runs (~45 seconds) and deploys to
 `https://ai-chat-archive-docs.pages.dev`.
