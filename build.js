@@ -75,15 +75,28 @@ const wrap = (title, body, currentPath, schema, srcPath, description, seoTitle) 
     ? 'Claude & ChatGPT Chat and Project Export — AI Chat Archive Docs'
     : `${title} — AI Chat Archive Docs`);
   // Build a "..back to home" crumb only when not at root
+  const homeLabel = 'AI Chat Archive Docs';
   const crumb = currentPath === '/' ? '' :
-    `<nav class="crumbs"><a href="/">← AI Chat Archive Docs</a></nav>`;
+    `<nav class="crumbs"><a href="/">← ${homeLabel}</a></nav>`;
 
   // schema.org JSON-LD block — helps search engines and AI crawlers parse the
   // page (FAQ markup for /faq/*, article markup for docs). Google stopped
   // showing FAQ rich results in May 2026 but still reads the markup.
-  const schemaBlock = schema
-    ? `<script type="application/ld+json">${JSON.stringify(schema)}</script>`
-    : '';
+  const schemas = schema ? [schema] : [];
+  // Mirror the visible home link and page heading. Samples are noindex.
+  if (crumb && !isSample(srcPath)) {
+    schemas.push({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: homeLabel, item: BASE_URL + '/' },
+        { '@type': 'ListItem', position: 2, name: title, item: BASE_URL + currentPath },
+      ],
+    });
+  }
+  const schemaBlock = schemas.map(node =>
+    `<script type="application/ld+json">${JSON.stringify(node).replace(/</g, '\\u003c')}</script>`
+  ).join('\n  ');
 
   return `<!doctype html>
 <html lang="en">
@@ -404,8 +417,7 @@ async function buildOne(srcPath) {
 // Write a sitemap.xml listing every URL the site exposes. Helps Google
 // Search Console + Bing Webmaster Tools index everything quickly.
 async function writeSitemap(srcPaths) {
-  const today = new Date().toISOString().slice(0, 10);
-  const baseUrl = 'https://docs.aichatarchive.app';
+  // Omit optional lastmod until we have reliable per-page modification dates.
   const urls = srcPaths
     .filter(p => p.endsWith('.md') && !isSample(p))
     .map(p => urlPathFor(p))
@@ -415,7 +427,7 @@ async function writeSitemap(srcPaths) {
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...urls.map(u => `  <url><loc>${baseUrl}${u}</loc><lastmod>${today}</lastmod></url>`),
+    ...urls.map(u => `  <url><loc>${BASE_URL}${u}</loc></url>`),
     '</urlset>',
     '',
   ].join('\n');
