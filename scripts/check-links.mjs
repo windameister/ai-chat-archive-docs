@@ -79,6 +79,37 @@ for (const match of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
 for (const [path, page] of pages) {
   if (!page.noindex && !listed.has(path)) errors.push(`sitemap: missing indexed page ${path}`);
 }
+
+// Only follow actual HTML anchors. Canonicals, sitemap entries, and raw
+// Markdown links must not mask an unreachable page.
+const reachable = new Set(['/']);
+for (const path of reachable) {
+  const page = pages.get(path);
+  if (!page) continue;
+  for (const [tag] of page.html.matchAll(/<a\s[^>]*>/gi)) {
+    const { href } = attrs(tag);
+    if (!href || !URL.canParse(href, ORIGIN + path)) continue;
+    const url = new URL(href, ORIGIN + path);
+    if (url.origin === ORIGIN && listed.has(url.pathname)) reachable.add(url.pathname);
+  }
+}
+for (const path of listed) {
+  if (!reachable.has(path)) errors.push(`unreachable from docs home: ${path}`);
+}
+for (const [path, { html, noindex }] of pages) {
+  const breadcrumbs = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .map(([, json]) => JSON.parse(json))
+    .filter(node => node['@type'] === 'BreadcrumbList');
+  const expected = path === '/' || noindex ? 0 : 1;
+  if (breadcrumbs.length !== expected) errors.push(`${path}: expected ${expected} breadcrumb lists`);
+  if (!expected) continue;
+  const items = breadcrumbs[0]?.itemListElement;
+  const heading = decode(html.match(/<h1\b[^>]*>(.*?)<\/h1>/)?.[1] || '');
+  if (items?.length !== 2 || !items.every((item, i) =>
+    item['@type'] === 'ListItem' && item.position === i + 1 &&
+    item.item === ORIGIN + (i ? path : '/') && item.name === (i ? heading : 'AI Chat Archive Docs')
+  )) errors.push(`${path}: breadcrumbs must match home and the current page`);
+}
 const headerRules = new Map();
 let headerCount = 0;
 let currentRule;

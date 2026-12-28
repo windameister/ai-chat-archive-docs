@@ -20,6 +20,7 @@ This site is the **public documentation**. For the product itself, see
 - **What can it do?** → [Features](/docs/features/)
 - **Is it private?** → [Privacy model](/docs/privacy/)
 - **What does it cost?** → [Pricing](/docs/pricing/)
+- [FAQ](/faq/)
 
 ## Most-asked questions
 
@@ -36,11 +37,12 @@ This site is the **public documentation**. For the product itself, see
 
 ## For developers & integrators
 
-Canonical spec for what the extension produces:
+[Canonical spec](/spec/) for what the extension produces:
 
 - [Markdown format](/spec/markdown-format/)
 - [HTML format](/spec/html-format/)
 - [ZIP bundle structure](/spec/zip-bundle-structure/)
+- [Example exports](/examples/)
 
 Open-source console snippets — paste into DevTools to export without installing:
 
